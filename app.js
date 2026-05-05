@@ -1,5 +1,5 @@
 import { initialItems, initialTransactions, initialSettings } from './data.js';
-const DB='coop-inventory-v15-seeded'; // fresh v15 seed database
+const DB='coop-inventory-v17-github-inventory-fix'; // fresh v17 database to avoid stale hosted caches
 let db;
 let deferredInstall;
 let selectedSalesMonth = new Date().toISOString().slice(0,7);
@@ -14,6 +14,37 @@ function store(name,mode='readonly'){return db.transaction(name,mode).objectStor
 function all(name){return new Promise((res,rej)=>{const r=store(name).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function put(name,obj){return new Promise((res,rej)=>{const r=store(name,'readwrite').put(obj);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
 function clear(name){return new Promise((res,rej)=>{const r=store(name,'readwrite').clear();r.onsuccess=()=>res();r.onerror=()=>rej(r.error);});}
+
+async function repairInventoryFromSeed(){
+  const items=await all('items');
+  if(!items.length || typeof initialItems==='undefined') return;
+  const seedBySku=Object.fromEntries(initialItems.map(i=>[i.sku,i]));
+  let changed=false;
+  for(const item of items){
+    const seed=seedBySku[item.sku];
+    if(!seed) continue;
+    // GitHub/mobile cache issue repair: if an item exists but has no usable shelf quantity,
+    // restore its seeded shelf count. Zero is a valid quantity and is not changed.
+    if(item.quantity===undefined || item.quantity===null || item.quantity==='' || Number.isNaN(Number(item.quantity))){
+      item.quantity=Number(seed.quantity)||0;
+      changed=true;
+      await put('items',item);
+    }
+  }
+  if(changed){
+    await put('transactions',{date:today(),type:'system_repair',sku:'',quantity:0,unitPrice:0,note:'System repaired missing inventory quantities from seed data.',createdAt:Date.now()});
+  }
+}
+async function forceRestoreSeedQuantities(){
+  const items=await all('items');
+  const seedBySku=Object.fromEntries(initialItems.map(i=>[i.sku,i]));
+  for(const item of items){
+    const seed=seedBySku[item.sku];
+    if(seed){ item.quantity=Number(seed.quantity)||0; await put('items',item); }
+  }
+  await put('transactions',{date:today(),type:'system_repair',sku:'',quantity:0,unitPrice:0,note:'User restored inventory quantities from spreadsheet seed data.',createdAt:Date.now()});
+}
+
 async function seed(force=false){if(!force && (await all('items')).length) return; await clear('items'); await clear('transactions'); await clear('settings'); await clear('finance'); await clear('audits'); for(const i of initialItems) await put('items',{previousPrice:null,leadDays:35,...i}); for(const t of initialTransactions) await put('transactions',{...t,date:normalizeMonthEndDate(t.date),createdAt:Date.now()}); await put('settings',{id:'main',themeColor:'teal',fontChoice:'system',...initialSettings,memberNumber:initialSettings.memberNumber||'348'});}
 function normalizeMonthEndDate(date){if(!date) return today(); if(date.endsWith('-01')) return monthEnd(date.slice(0,7)); return date;}
 async function getSettings(){return (await new Promise((res,rej)=>{const r=store('settings').get('main');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))||{id:'main',...initialSettings,memberNumber:'348',themeColor:'teal',fontChoice:'system'};}
@@ -223,7 +254,8 @@ $('#addMemberFeeBtn').onclick=async()=>{const f=$('#settingsForm'); const amount
 $('#addOtherFeeBtn').onclick=async()=>{const f=$('#settingsForm'); const amount=+f.otherFeeAmount.value||0; if(!amount) return alert('Enter an other fee amount first.'); await put('finance',{date:f.otherFeeDate.value||today(),type:'fee',amount,description:f.otherFeeDescription.value||'Other fee',createdAt:Date.now()}); f.otherFeeAmount.value=''; f.otherFeeDescription.value=''; await render();};
 $('#exportBtn').onclick=async()=>{const data={items:await all('items'),transactions:await all('transactions'),settings:await getSettings(),finance:await all('finance'),audits:await all('audits'),appVersion:'v15',exportedAt:new Date().toISOString()}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'})); a.download='coop-inventory-backup.json'; a.click();};
 $('#importFile').onchange=e=>{const file=e.target.files[0]; if(!file) return; const fr=new FileReader(); fr.onload=async()=>{const d=JSON.parse(fr.result); await clear('items'); await clear('transactions'); await clear('finance'); await clear('audits'); for(const i of d.items||[]) await put('items',i); for(const t of d.transactions||[]) await put('transactions',{...t,date:normalizeMonthEndDate(t.date)}); for(const f of d.finance||[]) await put('finance',{...f,date:normalizeMonthEndDate(f.date)}); for(const a of d.audits||[]) await put('audits',a); await put('settings',{id:'main',themeColor:'teal',fontChoice:'system',...(d.settings||{})}); await render();}; fr.readAsText(file);};
-$('#resetBtn').onclick=async()=>{if(confirm('Reset app data to the attached spreadsheet seed data?')){await seed(true); await render();}};
+$('#resetBtn').onclick=async()=>{if(confirm('Reset app data to the attached spreadsheet seed data?')){await seed(true); await forceRestoreSeedQuantities(); await render();}};
+$('#repairInventoryBtn')?.addEventListener('click',async()=>{if(confirm('Restore current shelf quantities from the spreadsheet seed data? This will not remove items.')){await forceRestoreSeedQuantities(); await render(); alert('Seed inventory quantities restored.');}});
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault(); deferredInstall=e; $('#installBtn').classList.remove('hidden');}); $('#installBtn').onclick=()=>deferredInstall?.prompt();
 if('serviceWorker' in navigator) navigator.serviceWorker.register('./service-worker.js');
-db=await openDb(); await seed(false); await render();
+db=await openDb(); await seed(false); await repairInventoryFromSeed(); await render();

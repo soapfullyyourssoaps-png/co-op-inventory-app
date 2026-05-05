@@ -30,3 +30,7 @@ Version: v16
 
 
 v16 update: Finances > Summary now mirrors the Dashboard Quarter and Month Detail section.
+
+
+## v17 GitHub inventory seed fix
+This build uses a fresh local database name and repairs missing shelf quantities from the spreadsheet seed data. If Items appear but Current Inventory is blank or zeroed, use Settings → Repair seed inventory quantities.
