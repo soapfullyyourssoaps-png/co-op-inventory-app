@@ -53,6 +53,8 @@
         <p>Enter sales whenever you receive them—daily, weekly, or monthly. The app keeps each dated entry and compiles the monthly totals automatically.</p>
         <div class="toolbar">
           <label class="inlineLabel">Year <select id="salesYear"></select></label>
+          <label class="inlineLabel">Month <select id="salesMonth"></select></label>
+          <span id="monthlyLockStatus" class="lockBadge"></span>
           <input id="monthlySalesSearch" placeholder="Search to filter; blank shows all items" />
         </div>
         <div id="monthTabs" class="monthTabs"></div>
@@ -60,6 +62,7 @@
         <div id="monthlyImpact" class="impactBox muted">No pending changes.</div>
         <div class="toolbar">
           <label class="inlineLabel">Sale entry date <input id="salesEntryDate" type="date" /></label>
+          <label class="inlineLabel">Sale entry date <input id="monthlyEntryDate" type="date" /></label>
           <label class="inlineLabel">Default entry/correction note <input id="monthlyDefaultNote" placeholder="Weekly report, monthly co-op report, or correction reason" /></label>
           <label class="inlineLabel hardAck"><input id="hardLockAck" type="checkbox" /> I acknowledge changes to a hard-locked month affect official records</label><button id="reviewMonthlySales" type="button">Review pending entry</button><button id="applyMonthlySales" type="button">Save sales entry</button>
         </div>

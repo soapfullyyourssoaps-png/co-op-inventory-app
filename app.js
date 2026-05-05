@@ -54,6 +54,79 @@ function nextSku(items){const max=items.reduce((m,i)=>Math.max(m,parseInt(normal
 function monthLabel(month){const [y,m]=month.split('-').map(Number); return new Date(y,m-1,1).toLocaleString(undefined,{month:'short',year:'numeric'});}
 function periodStart(period){const d=new Date(); d.setHours(0,0,0,0); if(period==='monthly') d.setDate(1); if(period==='quarterly') d.setMonth(Math.floor(d.getMonth()/3)*3,1); if(period==='annual') d.setMonth(0,1); return d;}
 function inPeriod(date,period){return new Date(date||today())>=periodStart(period);}
+
+function monthLockStatus(month){
+  // Sales month statuses:
+  // current month = open; previous month = soft locked/review; older = hard locked/finalized.
+  const now=new Date();
+  const curIndex=now.getFullYear()*12+now.getMonth();
+  const [y,m]=String(month||currentMonth()).split('-').map(Number);
+  const idx=y*12+(m-1);
+  if(idx>=curIndex) return 'open';
+  if(idx===curIndex-1) return 'soft';
+  return 'hard';
+}
+function monthlyNotes(txns,finance,month){
+  const notes=[];
+  txns.filter(t=>(t.date||'').slice(0,7)===month && (t.note||'').trim()).forEach(t=>{
+    notes.push({at:t.createdAt||new Date(t.date||today()).getTime(), text:`${t.type||'entry'} ${t.sku?displaySku(t.sku,{memberNumber:'348'}):''}: ${t.note}`});
+  });
+  finance.filter(f=>(f.date||'').slice(0,7)===month && (f.description||'').trim()).forEach(f=>{
+    notes.push({at:f.createdAt||new Date(f.date||today()).getTime(), text:`${f.type||'finance'}: ${f.description}`});
+  });
+  return notes.sort((a,b)=>(a.at||0)-(b.at||0));
+}
+function renderYearlySalesSheet(items,settings,txns,year=currentYear(),targetId='yearlySalesSheet'){
+  const el=$('#'+targetId); if(!el) return;
+  const months=Array.from({length:12},(_,i)=>`${year}-${String(i+1).padStart(2,'0')}`);
+  el.innerHTML=`<table class="dataTable compactTable"><thead><tr><th>SKU</th><th>Item</th>${months.map(m=>`<th>${new Date(year,+m.slice(5)-1,1).toLocaleString(undefined,{month:'short'})}</th>`).join('')}<th>Year Total</th></tr></thead><tbody>${[...items].sort((a,b)=>a.sku.localeCompare(b.sku)).map(i=>{const vals=months.map(m=>monthlySoldTotal(txns,m,i.sku)); return `<tr><td><span class="pill">${displaySku(i.sku,settings)}</span></td><td>${i.name}</td>${vals.map(v=>`<td>${v||''}</td>`).join('')}<td><b>${vals.reduce((a,b)=>a+b,0)}</b></td></tr>`;}).join('')||'<tr><td colspan="15">No items available.</td></tr>'}</tbody></table>`;
+}
+function renderMonthlySales(items,settings,txns){
+  const yearSel=$('#salesYear');
+  if(yearSel){
+    const years=[...new Set([currentYear(),...txns.map(t=>(t.date||'').slice(0,4)).filter(Boolean)])].sort();
+    yearSel.innerHTML=years.map(y=>`<option value="${y}" ${String(y)===String(selectedSalesMonth.slice(0,4))?'selected':''}>${y}</option>`).join('');
+  }
+  const monthSel=$('#salesMonth');
+  if(monthSel){
+    monthSel.innerHTML=Array.from({length:12},(_,i)=>{const v=`${selectedSalesMonth.slice(0,4)}-${String(i+1).padStart(2,'0')}`; return `<option value="${v}" ${v===selectedSalesMonth?'selected':''}>${monthLabel(v)}</option>`;}).join('');
+  }
+  const entryDate=$('#monthlyEntryDate'); if(entryDate && !entryDate.value) entryDate.value=today();
+  const status=monthLockStatus(selectedSalesMonth);
+  const statusEl=$('#monthlyLockStatus');
+  if(statusEl){statusEl.textContent=status==='open'?'Open':status==='soft'?'Soft locked / review period':'Hard locked / finalized'; statusEl.className='lockBadge '+status;}
+  const q=($('#monthlySalesSearch')?.value||'').toLowerCase();
+  const shown=[...items].filter(i=>[displaySku(i.sku,settings),i.sku,i.name,i.category].join(' ').toLowerCase().includes(q)).sort((a,b)=>a.sku.localeCompare(b.sku));
+  const tbody=$('#monthlySalesRows');
+  if(tbody){
+    tbody.innerHTML=shown.map(i=>{const mtd=monthlySoldTotal(txns,selectedSalesMonth,i.sku); return `<tr data-sku="${i.sku}" data-mtd="${mtd}" data-price="${+i.price||0}"><td><span class="pill">${displaySku(i.sku,settings)}</span></td><td>${i.category||''}</td><td>${i.photoDataUrl?`<img class="thumb" src="${i.photoDataUrl}">`:''}</td><td><b>${i.name}</b></td><td>${i.quantity||0}</td><td>${money(i.price||0)}</td><td>${mtd}</td><td><input class="monthlyAdj" type="number" step="1" value=""></td><td class="projectedMonth">${mtd}</td><td><input class="monthlyNote" placeholder="Optional note"></td></tr>`;}).join('')||'<tr><td colspan="10">No matching items.</td></tr>';
+    $$('#monthlySalesRows .monthlyAdj').forEach(inp=>inp.oninput=()=>{const tr=inp.closest('tr'); const mtd=+tr.dataset.mtd||0; const adj=+inp.value||0; tr.querySelector('.projectedMonth').textContent=mtd+adj; updateMonthlyImpact();});
+  }
+  const ledger=$('#monthlyEntryLedger');
+  if(ledger){const rows=txns.filter(t=>t.type==='sold'&&(t.date||'').slice(0,7)===selectedSalesMonth).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0)); ledger.innerHTML=`<table class="dataTable compactTable"><thead><tr><th>Date</th><th>SKU</th><th>Qty</th><th>Unit Price</th><th>Note</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${t.date||''}</td><td>${displaySku(t.sku,settings)}</td><td>${t.quantity||0}</td><td>${money(t.unitPrice||0)}</td><td>${t.note||''}</td></tr>`).join('')||'<tr><td colspan="5">No dated sales entries for this month.</td></tr>'}</tbody></table>`;}
+  const notesEl=$('#monthlyAuditNotes');
+  if(notesEl){const notes=monthlyNotes(txns,awaitSafeFinance(),selectedSalesMonth); notesEl.innerHTML=notes.length?`<ul>${notes.map(n=>`<li><b>${new Date(n.at).toLocaleString()}</b><br>${n.text}</li>`).join('')}</ul>`:'<p class="muted">No audit notes recorded for this month.</p>';}
+  renderYearlySalesSheet(items,settings,txns,+($('#salesYear')?.value||currentYear()),'yearlySalesSheet');
+  renderYearlySalesSheet(items,settings,txns,+($('#salesYear')?.value||currentYear()),'itemsYearlySalesSheet');
+  updateMonthlyImpact();
+}
+function awaitSafeFinance(){return [];} // render-only fallback; export uses the real finance store asynchronously.
+function pendingMonthlyChanges(){
+  return [...$$('#monthlySalesRows tr[data-sku]')].map(tr=>{
+    const adj=Number(tr.querySelector('.monthlyAdj')?.value||0);
+    const price=Number(tr.dataset.price||0);
+    const mtd=Number(tr.dataset.mtd||0);
+    return {sku:tr.dataset.sku,adj,price,mtd,final:mtd+adj,gross:adj*price,note:tr.querySelector('.monthlyNote')?.value||''};
+  }).filter(r=>r.adj!==0);
+}
+function updateMonthlyImpact(){
+  const el=$('#monthlyImpact'); if(!el) return;
+  const rows=pendingMonthlyChanges();
+  if(!rows.length){el.textContent='No pending changes.'; return;}
+  const units=rows.reduce((a,r)=>a+r.adj,0), gross=rows.reduce((a,r)=>a+r.gross,0);
+  el.textContent=`Pending: ${rows.length} row(s), net unit change ${units}, gross sales change ${money(gross)}.`;
+}
+
 function calcSales(txns,settings,period){const rate=+settings.commissionRate||0; const sales=txns.filter(t=>t.type==='sold'&&inPeriod(t.date,period)); const gross=sales.reduce((a,t)=>a+(+t.quantity||0)*(+t.unitPrice||0),0); const commission=gross*rate; return {gross,commission,net:gross-commission,qty:sales.reduce((a,t)=>a+(+t.quantity||0),0)};}
 function calcFee(finance,type,period){return finance.filter(f=>f.type===type&&inPeriod(f.date,period)).reduce((a,f)=>a+(+f.amount||0),0);}
 
