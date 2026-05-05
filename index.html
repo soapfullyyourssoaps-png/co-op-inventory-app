@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f766e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>Co-op Inventory</title>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brandBlock"><img id="logoImg" class="logoImg hidden" alt="Store logo" /><div><h1 id="headerTitle">Co-op Inventory</h1><p id="subhead">Local-first inventory and sales tracker</p></div></div>
+    <button id="installBtn" class="ghost hidden">Install</button>
+  </header>
+  <main>
+    <nav class="tabs">
+      <button class="tab active" data-tab="dashboard">Dashboard</button>
+      <button class="tab" data-tab="items">Items</button>
+      <button class="tab" data-tab="newItem">New Item</button>
+      <button class="tab" data-tab="update">Update</button>
+      <button class="tab" data-tab="audit">Inventory</button>
+      <button class="tab" data-tab="finances">Finances</button>
+      <button class="tab" data-tab="performance">Performance</button>
+      <button class="tab" data-tab="lossRemoval">Lost / Removed</button>
+      <button class="tab" data-tab="settings">Settings</button>
+      <button class="tab" data-tab="help">Help</button>
+    </nav>
+
+    <section id="dashboard" class="panel active">
+      <div id="monthlyReminder" class="alert hidden"></div>
+      <div class="card"><h2>Sales and Fees Summary</h2><div id="kpis" class="tableWrap"></div></div>
+      <div class="card"><h2>Inventory Action Summary</h2><div id="inventoryKpis" class="tableWrap"></div></div>
+      <div class="card"><h2>Quarter and Month Detail</h2><div id="periodDetail" class="tableWrap"></div></div>
+      <div class="card"><h2>Restock Recommendations</h2><div id="reorders" class="tableWrap"></div></div>
+      <div class="card"><h2>Sales Trend</h2><canvas id="trend" height="180"></canvas></div>
+      <div class="card"><h2>Recent Activity</h2><div id="recentActivity" class="tableWrap"></div></div>
+    </section>
+
+    <section id="items" class="panel">
+      <div class="subtabs itemSubtabs">
+        <button class="itemSubtab active" data-itempane="itemListPane" type="button">Inventory List</button>
+        <button class="itemSubtab" data-itempane="monthlySalesPane" type="button">Sales Entries</button>
+        <button class="itemSubtab" data-itempane="itemsYearlyPane" type="button">Yearly Sales Sheet</button>
+      </div>
+      <div id="itemListPane" class="itemPane active">
+        <div class="toolbar"><input id="search" placeholder="Search item, SKU, or category" /><button id="exportBtn">Export JSON</button><label class="fileLabel">Import JSON<input id="importFile" type="file" accept="application/json" /></label></div>
+        <div class="tableWrap"><table class="dataTable"><thead><tr><th>SKU</th><th>Category</th><th>Photo</th><th>Name</th><th>Target</th><th>On Shelf</th><th>Current Price</th><th>Previous Price</th><th>Lead Time</th></tr></thead><tbody id="itemRows"></tbody></table></div>
+      </div>
+      <div id="monthlySalesPane" class="itemPane card">
+        <h2>Sales Entry Ledger <span class="tip" title="Use this screen to enter dated sales as often as needed. Monthly reports roll up from these entries.">?</span></h2>
+        <div class="flowSteps"><span>1. Select report month</span><span>2. Enter dated sales</span><span>3. Review impact</span><span>4. Submit entry</span></div>
+        <p>Enter sales whenever you receive them—daily, weekly, or monthly. The app keeps each dated entry and compiles the monthly totals automatically.</p>
+        <div class="toolbar">
+          <label class="inlineLabel">Year <select id="salesYear"></select></label>
+          <input id="monthlySalesSearch" placeholder="Search to filter; blank shows all items" />
+        </div>
+        <div id="monthTabs" class="monthTabs"></div>
+        <div id="monthLockNotice" class="alert hidden"></div>
+        <div id="monthlyImpact" class="impactBox muted">No pending changes.</div>
+        <div class="toolbar">
+          <label class="inlineLabel">Sale entry date <input id="salesEntryDate" type="date" /></label>
+          <label class="inlineLabel">Default entry/correction note <input id="monthlyDefaultNote" placeholder="Weekly report, monthly co-op report, or correction reason" /></label>
+          <label class="inlineLabel hardAck"><input id="hardLockAck" type="checkbox" /> I acknowledge changes to a hard-locked month affect official records</label><button id="reviewMonthlySales" type="button">Review pending entry</button><button id="applyMonthlySales" type="button">Save sales entry</button>
+        </div>
+        <div class="tableWrap"><table class="dataTable compactTable"><thead><tr><th>SKU</th><th>Category</th><th>Photo</th><th>Name</th><th>On Shelf</th><th>Unit Price</th><th>Month-to-Date Sold</th><th>Qty Sold / Adjustment</th><th>Projected Month Total</th><th>Entry / Correction Note</th></tr></thead><tbody id="monthlySalesRows"></tbody></table></div>
+        <details id="monthlyNotesDetails" class="notesPanel"><summary>Monthly audit notes and official record</summary><div id="monthlyAuditNotes"></div><button id="exportMonthlyPdf" type="button">Export monthly PDF</button></details>
+        <details class="notesPanel"><summary>Dated sales entries for selected month</summary><div id="monthlyEntryLedger" class="tableWrap"></div></details>
+      </div>
+      <div id="itemsYearlyPane" class="itemPane card">
+        <h2>Yearly Sales Sheet</h2>
+        <p>Spreadsheet-style view of item sales by month for the selected year.</p>
+        <button id="exportItemsYearlyPdf" type="button">Export yearly sales PDF</button>
+        <div id="yearlySalesSheet" class="tableWrap"></div>
+      </div>
+    </section>
+
+    <section id="newItem" class="panel">
+      <form id="itemForm" class="card form"><h2>Add new item</h2>
+        <label>Item number <small id="nextSkuHint" class="muted">Next suggested SKU will appear here</small><input name="sku" placeholder="Leave blank for next item number" /></label>
+        <label>Name<input name="name" required placeholder="Lavender Soap" /></label>
+        <label>Item photo<input name="photo" type="file" accept="image/*" /></label>
+        <label>Category<input name="category" list="categoryList" placeholder="Soap" /><datalist id="categoryList"></datalist></label>
+        <label>Quantity on shelf <span class="tip" title="Current number physically available for sale at the co-op.">?</span><input name="quantity" type="number" min="0" step="1" required /></label>
+        <label>Price <span class="tip" title="Current sale price per item before co-op commission.">?</span><input name="price" type="number" min="0" step="0.01" required /></label>
+        <label>Target stock <span class="tip" title="Preferred number of this item to keep on the shelf.">?</span><input name="targetStock" type="number" min="0" step="1" value="6" /></label>
+        <label>Manufacture-to-stock days <span class="tip" title="Days between making the item and having it ready to place on the shelf.">?</span><input name="leadDays" type="number" min="0" step="1" value="35" /></label>
+        <button type="submit">Save item</button>
+      </form>
+    </section>
+
+    <section id="update" class="panel">
+      <div class="subtabs">
+        <button class="subtab active" data-subtab="restockPane" type="button">Restock</button>
+        <button class="subtab" data-subtab="otherUpdatePane" type="button">Other Updates</button>
+      </div>
+      <div id="restockPane" class="subpanel active card">
+        <h2>Restock shelf</h2>
+        <p>Choose how many units you are adding. The app previews the new shelf quantity and target status before saving.</p>
+        <div class="toolbar"><label class="inlineLabel">Restock date <input id="restockDate" type="date" /></label><input id="restockSearch" placeholder="Search to filter; blank shows entire inventory" /><button id="refreshRestock" type="button">Refresh restock list</button><button id="applyRestock" type="button">Apply restock updates</button></div>
+        <div class="tableWrap"><table class="dataTable compactTable"><thead><tr><th>SKU</th><th>Category</th><th>Photo</th><th>Name</th><th>Current</th><th>Qty Added</th><th>New Shelf Qty</th><th>Target</th></tr></thead><tbody id="restockRows"></tbody></table></div>
+      </div>
+      <form id="txForm" class="card form subpanel" data-pane="otherUpdatePane"><h2>Other updates</h2>
+        <label>Item<select name="sku" required></select></label>
+        <label>Activity<select name="type"><option value="sold">Sold</option><option value="lost">Lost</option><option value="removed">Removed from shelf</option><option value="price">Price update</option></select></label>
+        <label>Quantity<input name="quantity" type="number" min="0" step="1" value="1" /></label>
+        <label>Unit price / new price<input name="unitPrice" type="number" min="0" step="0.01" /></label>
+        <label>Date<input name="date" type="date" /></label>
+        <label>Note<textarea name="note" placeholder="Optional note"></textarea></label>
+        <button type="submit">Apply update</button>
+      </form>
+    </section>
+
+    <section id="audit" class="panel">
+      <div class="subtabs auditSubtabs">
+        <button class="auditSubtab active" data-auditpane="auditCurrentPane" type="button">Current Inventory Check</button>
+        <button class="auditSubtab" data-auditpane="auditHistoryPane" type="button">Inventory History</button>
+      </div>
+      <div id="auditCurrentPane" class="auditPane active card">
+        <h2>Inventory verification</h2>
+        <p>Check “Matches” when the count is correct. If the actual count is lower, select Lost or Removed for that item before saving.</p>
+        <div class="toolbar"><label class="inlineLabel">Inventory date <input id="auditDate" type="date" /></label><input id="auditSearch" placeholder="Search to filter; blank shows entire inventory" /><button id="buildAudit">Refresh audit list</button><button id="markVisibleMatched" type="button">Mark visible as matching</button><button id="applyAudit">Save audit</button><button id="exportCurrentInventoryPdf" type="button">Export blank inventory PDF</button></div>
+        <div class="tableWrap"><table class="dataTable compactTable"><thead><tr><th>SKU</th><th>Category</th><th>Photo</th><th>Name</th><th>Expected</th><th>Matches</th><th>Actual Shelf Count</th><th>Shortage Type</th></tr></thead><tbody id="auditRows"></tbody></table></div>
+      </div>
+      <div id="auditHistoryPane" class="auditPane card">
+        <h2>Previous inventory checks</h2>
+        <p>Review prior saved inventory checks for quality audits and tax-year support.</p>
+        <button id="exportAuditHistoryPdf" type="button">Export inventory history PDF</button>
+        <div id="auditHistory" class="tableWrap"></div>
+      </div>
+    </section>
+
+    <section id="lossRemoval" class="panel">
+      <div class="card"><h2>Lost and Removed Inventory</h2><div id="lossSummary" class="tableWrap"></div></div>
+      <div class="card"><h2>Running List</h2><div class="tableWrap"><table class="dataTable"><thead><tr><th>Date</th><th>SKU</th><th>Category</th><th>Photo</th><th>Name</th><th>Type</th><th>Qty</th><th>Est. Value</th><th>Note</th></tr></thead><tbody id="lossRows"></tbody></table></div></div>
+    </section>
+
+    <section id="finances" class="panel">
+      <div class="subtabs financeSubtabs">
+        <button class="financeSubtab active" data-financepane="financeSummaryPane" type="button">Summary</button>
+        <button class="financeSubtab" data-financepane="financeSalesPane" type="button">Sales Ledger</button>
+        <button class="financeSubtab" data-financepane="financeExpensesPane" type="button">Expenses</button>
+        <button class="financeSubtab" data-financepane="financeProfitPane" type="button">Profit View</button>
+        <button class="financeSubtab" data-financepane="financeReportsPane" type="button">Reports / Register</button>
+      </div>
+      <div id="financeSummaryPane" class="financePane active card"><h2>Financial Summary <span class="tip" title="Shows gross sales, commission, net sales, expenses, and profit for annual, quarterly, and monthly periods.">?</span></h2><div id="financeSummary" class="tableWrap"></div></div>
+      <div id="financeSalesPane" class="financePane card"><h2>Sales Ledger</h2><p>Sales are automatically fed from dated Sales Entries. Do not manually enter sales here.</p><div id="financeSalesLedger" class="tableWrap"></div></div>
+      <div id="financeExpensesPane" class="financePane card"><h2>Expenses and Fees</h2><form id="expenseForm" class="inlineForm"><label>Date <input name="date" type="date" /></label><label>Category <select name="type"><option value="expense">General expense</option><option value="member_fee">Member fee</option><option value="fee">Other co-op fee</option><option value="supplies">Supplies</option><option value="net_check_cashed">Net sales check cashed</option></select></label><label>Amount <input name="amount" type="number" min="0" step="0.01" /></label><label>Description <input name="description" placeholder="Receipt, payout, booth fee, supplies, etc." /></label><button type="submit">Add finance entry</button></form><div id="financeExpenseLedger" class="tableWrap"></div></div>
+      <div id="financeProfitPane" class="financePane card"><h2>Profit View</h2><div id="financeProfitView" class="tableWrap"></div></div>
+      <div id="financeReportsPane" class="financePane card"><h2>Reports / Register</h2><p>Export a date-selected register as CSV. CSV opens directly in Excel and imports cleanly into Google Sheets.</p><div class="toolbar"><label class="inlineLabel">Start <input id="registerStart" type="date" /></label><label class="inlineLabel">End <input id="registerEnd" type="date" /></label><button id="exportRegisterCsv" type="button">Download register CSV</button><button id="exportFinancePdf" type="button">Print financial report</button></div><div id="financeRegisterPreview" class="tableWrap"></div></div>
+    </section>
+
+    <section id="performance" class="panel">
+      <div class="subtabs performanceSubtabs">
+        <button class="performanceSubtab active" data-performancepane="performanceMonthPane" type="button">Month-to-Month Performance</button>
+        <button class="performanceSubtab" data-performancepane="performanceItemPane" type="button">Item Performance</button>
+        <button class="performanceSubtab" data-performancepane="performanceYearlyPane" type="button">Yearly Sales Sheet</button>
+        <button class="performanceSubtab" data-performancepane="performanceTrendPane" type="button">Sales Trend</button>
+      </div>
+      <div id="performanceMonthPane" class="performancePane active card"><h2>Month-to-Month Performance</h2><div id="performanceSummary" class="tableWrap"></div></div>
+      <div id="performanceItemPane" class="performancePane card"><h2>Item Performance</h2><div id="itemPerformance" class="tableWrap"></div></div>
+      <div id="performanceYearlyPane" class="performancePane card"><h2>Yearly Sales Sheet</h2><button id="exportPerformanceYearlyPdf" type="button">Export yearly sales PDF</button><div id="performanceYearlySalesSheet" class="tableWrap"></div></div>
+      <div id="performanceTrendPane" class="performancePane card"><h2>Sales Trend</h2><canvas id="performanceTrend" height="180"></canvas></div>
+    </section>
+
+    <section id="settings" class="panel">
+      <form id="settingsForm" class="card form"><h2>Commission, fees, and assumptions</h2>
+        <label>Business name<input name="businessName" /></label>
+        <label>Store name<input name="storeName" /></label>
+        <label>Header logo/photo<input name="logoFile" type="file" accept="image/*" /></label>
+        <label>Member number for SKU prefix<input name="memberNumber" placeholder="348" /></label>
+        <label>Commission rate (%) <span class="tip" title="Enter 20 for 20 percent. Do not enter 0.20.">?</span><input name="commissionRatePercent" type="number" min="0" max="100" step="0.01" /></label>
+        <div class="inlineGroup"><label>Semiannual member cost<input name="semiannualMemberFee" type="number" min="0" step="0.01" /></label><label>Date paid<input name="memberFeeDate" type="date" /></label><button id="addMemberFeeBtn" type="button">Record member fee paid</button></div>
+        <div class="inlineGroup"><label>Other fee amount<input name="otherFeeAmount" type="number" min="0" step="0.01" /></label><label>Date<input name="otherFeeDate" type="date" /></label><label>Description<input name="otherFeeDescription" placeholder="Display fee, event fee, etc." /></label><button id="addOtherFeeBtn" type="button">Record other fee</button></div>
+        <h2>Cost of Goods</h2>
+        <label class="checkLabel"><input name="enableCogs" type="checkbox" /> Enable optional cost of goods tracking for this co-op outlet</label>
+        <p class="muted">When enabled, item rows include an optional unit cost field and finance reports can estimate gross profit after COGS. Leave off if this co-op is only one sales outlet and item-level costs are not useful here.</p>
+        <h2>Appearance</h2>
+        <label>Color theme<select name="themeColor"><option value="teal">Soft Teal</option><option value="navy">Soft Navy</option><option value="plum">Soft Plum</option><option value="forest">Soft Forest</option><option value="charcoal">Soft Charcoal</option><option value="rose">Soft Rose</option><option value="copper">Soft Copper</option><option value="slate">Soft Slate</option><option value="sageCream">Sage & Cream</option><option value="blueGray">Blue Gray</option><option value="lavenderMist">Lavender Mist</option><option value="claySand">Clay & Sand</option></select></label>
+        <label>Font<select name="fontChoice"><option value="system">System / San Francisco</option><option value="arial">Arial</option><option value="times">Times New Roman</option><option value="serif">Serif</option><option value="rounded">Rounded</option><option value="mono">Monospace</option><option value="clean">Clean / Helvetica</option><option value="large">Large readable</option></select></label>
+        <label>Interface font size<select name="uiFontSize"><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label>
+        <label>PDF data font size<select name="pdfFontSize"><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option></select></label>
+        <button type="submit">Save settings</button>
+      </form>
+      <div class="card"><h2>Storage</h2><p>This prototype stores data locally on the phone/browser using IndexedDB. Export JSON before clearing browser data or moving phones.</p><button id="resetBtn" class="danger">Reset to spreadsheet seed data</button></div>
+    </section>
+
+    <section id="help" class="panel">
+      <div class="card helpCard">
+        <h2>How to use this app</h2>
+        <h3>Monthly sales</h3>
+        <p>Select the year and month, enter sold quantities or corrections, review the impact summary, then save. Soft- and hard-locked months require notes so the official record stays explainable.</p>
+        <h3>Corrections and locked months</h3>
+        <p>Hard-locked month changes create official correction entries. Prior notes cannot be deleted; new notes are appended with timestamps in the monthly audit notes panel.</p>
+        <h3>Inventory checks</h3>
+        <p>Use the Inventory tab when physically checking the co-op shelf. Save the inventory date so each completed check is retained in Inventory History.</p>
+        <h3>Backups</h3>
+        <p>Use Export JSON from the Items tab before clearing browser data or moving to a different device.</p>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
